@@ -14,12 +14,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from .base import Base
-from .formato import (NOMBRE_ESTADO, NOMBRE_TIPO_ITEM, a_texto, cantidad, cantidad_texto, de_texto, email_valido,
-                      identificador, para_buscar, pesos, porcentaje, telefono_whatsapp_ar)
+from .formato import (IVAS_VALIDOS, NOMBRE_ESTADO, NOMBRE_TIPO_ITEM, a_texto, cantidad, cantidad_texto, de_texto,
+                      email_valido, identificador, para_buscar, pesos, porcentaje, telefono_whatsapp_ar)
 from .negocio import Negocio
 
 MAX_LISTA = 50
-IVAS_VALIDOS = (Decimal("0"), Decimal("10.5"), Decimal("21"), Decimal("27"))
 EDITABLE = ("recibido", "en_diagnostico")          # estados en los que se puede tocar el presupuesto
 # Cambios de estado permitidos con el botón genérico. 'presupuestado' sale de enviar_presupuesto() y
 # 'aprobado' de la decisión del cliente (link) o de aprobar_manual().
@@ -54,6 +53,32 @@ def _sha(texto: str) -> str:
 
 def _like(texto: str) -> str:
     return "%" + texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def _digitos_telefono(q: str) -> str:
+    """Cifras para buscar un teléfono como lo escribe la gente ('0351 15 512-3456' -> '3515123456').
+    En la base está como 549 + área + número: si se entiende como teléfono argentino se busca sin 0 ni 15."""
+    digitos = re.sub(r"\D", "", q)
+    try:
+        normal = telefono_whatsapp_ar(q)
+    except ValueError:
+        return digitos
+    return normal[3:] if normal.startswith("549") else normal
+
+
+# Tope por ítem y por presupuesto: mil millones de pesos. Más que eso es un error de tipeo, y la suma tiene que
+# entrar en un INTEGER de SQLite (8 bytes) al guardar el total aprobado.
+MAX_CENTAVOS = 100_000_000_000
+
+
+def _cambios(pares: list[tuple[str, str, str]]) -> str:
+    """[('Km', '84300', '84500')] -> 'Km: 84300 → 84500' (solo lo que cambió; textos largos recortados)."""
+    def corto(v) -> str:
+        v = " ".join(str(v or "").split())
+        return (v[:60] + "…") if len(v) > 60 else (v or "-")
+    partes = [f"{etiqueta}: {corto(antes)} → {corto(despues)}" for etiqueta, antes, despues in pares
+              if str(antes or "") != str(despues or "")]
+    return "; ".join(partes) or "sin cambios"
 
 
 def numero_orden(orden_id: int) -> str:
@@ -171,7 +196,7 @@ class Taller:
         if not q:
             filas = self.base.todos("SELECT * FROM clientes ORDER BY id DESC LIMIT ?", (limite,))
         else:
-            digitos = re.sub(r"\D", "", q)
+            digitos = _digitos_telefono(q)
             filas = self.base.todos(
                 "SELECT DISTINCT cl.* FROM clientes cl LEFT JOIN equipos e ON e.cliente_id = cl.id "
                 "WHERE cl.nombre_busqueda LIKE ? ESCAPE '\\' OR (? <> '' AND cl.telefono LIKE ? ESCAPE '\\') "
@@ -218,13 +243,18 @@ class Taller:
         ident_campo = self.negocio.campo_identificador
         ident = datos.get(ident_campo.clave, "") if ident_campo else ""
         with self.base.transaccion() as c:
-            if not c.execute("SELECT 1 FROM equipos WHERE id = ?", (equipo_id,)).fetchone():
+            viejo = c.execute("SELECT datos FROM equipos WHERE id = ?", (equipo_id,)).fetchone()
+            if not viejo:
                 raise NoEncontrado("No existe ese equipo")
             if ident and c.execute("SELECT 1 FROM equipos WHERE identificador = ? AND id <> ?", (ident, equipo_id)).fetchone():
                 raise ErrorOrden(f"{ident_campo.etiqueta} {ident} ya está cargada en otro {self.negocio.nombre_equipo.lower()}")
+            datos_viejos = json.loads(viejo["datos"])
             c.execute("UPDATE equipos SET identificador = ?, datos = ? WHERE id = ?",
                       (ident, json.dumps(datos, ensure_ascii=False), equipo_id))
-            self._anotar(c, ahora, actor, "equipo", equipo_id, "editó los datos", self.negocio.describir_equipo(datos))
+            cambios = _cambios([(c_.etiqueta, datos_viejos.get(c_.clave, ""), datos[c_.clave])
+                                for c_ in self.negocio.campos_equipo])
+            self._anotar(c, ahora, actor, "equipo", equipo_id, f"editó {self.negocio.nombre_equipo.lower()}",
+                         f"{self.negocio.describir_equipo(datos)}. {cambios}")
 
     def equipo(self, equipo_id: int) -> dict:
         fila = self.base.uno("SELECT * FROM equipos WHERE id = ?", (equipo_id,))
@@ -307,7 +337,7 @@ class Taller:
             parametros.append(cliente_id)
         q = q.strip()[:60]
         if q:
-            digitos = re.sub(r"\D", "", q)
+            digitos = _digitos_telefono(q)
             partes = ["cl.nombre_busqueda LIKE ? ESCAPE '\\'"]
             parametros.append(_like(para_buscar(q)))
             ident = identificador(q)
@@ -376,17 +406,22 @@ class Taller:
             datos = self.negocio.limpiar_datos(self.negocio.campos_orden, valores)
         except ValueError as e:
             raise ErrorOrden(str(e)) from None
+        observaciones, diagnostico = str(observaciones).strip()[:2000], str(diagnostico).strip()[:4000]
         with self.base.transaccion() as c:
-            if not c.execute("SELECT 1 FROM ordenes WHERE id = ?", (orden_id,)).fetchone():
+            viejo = c.execute("SELECT * FROM ordenes WHERE id = ?", (orden_id,)).fetchone()
+            if not viejo:
                 raise NoEncontrado("No existe esa orden")
+            datos_viejos = json.loads(viejo["datos"])
+            pares = [("Falla", viejo["falla"], falla), ("Estado al recibirlo", viejo["observaciones"], observaciones),
+                     ("Diagnóstico", viejo["diagnostico"], diagnostico)]
+            pares += [(c_.etiqueta, datos_viejos.get(c_.clave, ""), datos[c_.clave]) for c_ in self.negocio.campos_orden]
             c.execute("UPDATE ordenes SET falla=?, observaciones=?, diagnostico=?, datos=?, actualizada=? WHERE id=?",
-                      (falla, str(observaciones).strip()[:2000], str(diagnostico).strip()[:4000],
-                       json.dumps(datos, ensure_ascii=False), a_texto(ahora), orden_id))
-            self._anotar(c, ahora, actor, "orden", orden_id, "editó los datos de la orden", "", orden_id)
+                      (falla, observaciones, diagnostico, json.dumps(datos, ensure_ascii=False), a_texto(ahora), orden_id))
+            self._anotar(c, ahora, actor, "orden", orden_id, "editó los datos de la orden", _cambios(pares), orden_id)
 
     # -------------------------------------------------------------- presupuesto
     def _orden_editable(self, c, orden_id: int):
-        fila = c.execute("SELECT estado FROM ordenes WHERE id = ?", (orden_id,)).fetchone()
+        fila = c.execute("SELECT estado, iva FROM ordenes WHERE id = ?", (orden_id,)).fetchone()
         if not fila:
             raise NoEncontrado("No existe esa orden")
         if fila["estado"] not in EDITABLE:
@@ -406,10 +441,15 @@ class Taller:
             raise ErrorOrden(str(e)) from None
         if precio_centavos < 0:
             raise ErrorOrden("El precio no puede ser negativo")
+        if cant_dec * precio_centavos > MAX_CENTAVOS:
+            raise ErrorOrden("El subtotal del ítem es demasiado grande: revisá la cantidad y el precio")
         with self.base.transaccion() as c:
-            self._orden_editable(c, orden_id)
+            fila = self._orden_editable(c, orden_id)
             if c.execute("SELECT COUNT(*) FROM items WHERE orden_id = ?", (orden_id,)).fetchone()[0] >= 100:
                 raise ErrorOrden("Máximo 100 ítems por presupuesto")
+            previos = calcular_totales(self._items(c, orden_id), Decimal(fila["iva"]))["neto"]
+            if previos + cant_dec * precio_centavos > MAX_CENTAVOS:
+                raise ErrorOrden("El total del presupuesto es demasiado grande: revisá cantidades y precios")
             item_id = c.execute("INSERT INTO items (orden_id, tipo, descripcion, cantidad, precio) VALUES (?, ?, ?, ?, ?)",
                                 (orden_id, tipo, descripcion, str(cant_dec), precio_centavos)).lastrowid
             c.execute("UPDATE ordenes SET actualizada = ? WHERE id = ?", (a_texto(ahora), orden_id))
@@ -454,7 +494,9 @@ class Taller:
                 raise ErrorOrden("El cliente ya respondió este presupuesto")
             if not c.execute("SELECT 1 FROM items WHERE orden_id = ?", (orden_id,)).fetchone():
                 raise ErrorOrden("Agregá al menos un ítem al presupuesto antes de enviarlo")
-            vence = ahora + timedelta(days=self.link_dias)
+            # El link no puede durar más que la validez del presupuesto que dice el PDF: si no, el cliente
+            # aprobaría a un precio que el taller ya no garantiza.
+            vence = ahora + timedelta(days=min(self.link_dias, self.negocio.validez_presupuesto_dias))
             c.execute("UPDATE ordenes SET estado='presupuestado', token_hash=?, token_vence=?, presupuesto_enviado=?, "
                       "decision='pendiente', decision_fecha=NULL, decision_comentario='', total_aprobado=NULL, "
                       "actualizada=? WHERE id=?", (_sha(token), a_texto(vence), a_texto(ahora), a_texto(ahora), orden_id))

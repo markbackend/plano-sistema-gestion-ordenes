@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-from .formato import ESTADOS, identificador, porcentaje
+from .formato import ESTADOS, IVAS_VALIDOS, identificador, porcentaje
 
 
 class ErrorNegocio(ValueError):
@@ -119,12 +119,20 @@ def cargar(ruta: Path) -> Negocio:
     try:
         iva = porcentaje(str(datos.get("iva_por_defecto", "21")))
     except ValueError:
-        raise ErrorNegocio("negocio.json: iva_por_defecto inválido (ej. \"21\", \"10.5\" o \"0\")") from None
+        iva = None
+    if iva not in IVAS_VALIDOS:
+        raise ErrorNegocio("negocio.json: iva_por_defecto tiene que ser \"0\", \"10.5\", \"21\" o \"27\"")
+    try:
+        validez = int(datos.get("validez_presupuesto_dias", 7))
+    except (TypeError, ValueError):
+        validez = 0
+    if not 1 <= validez <= 365:
+        raise ErrorNegocio("negocio.json: validez_presupuesto_dias tiene que ser un número de días (1 a 365)")
     return Negocio(
         nombre=str(datos["nombre"]).strip(), direccion=str(datos.get("direccion", "")),
         telefono=str(datos.get("telefono", "")), email=str(datos.get("email", "")), cuit=str(datos.get("cuit", "")),
         nombre_equipo=str(datos.get("nombre_equipo") or "Vehículo"), iva_por_defecto=iva,
-        validez_presupuesto_dias=int(datos.get("validez_presupuesto_dias", 7)),
+        validez_presupuesto_dias=validez,
         pie_presupuesto=str(datos.get("pie_presupuesto", "")), avisar_en=avisar,
         campos_equipo=_campos(datos.get("campos_equipo") or [], "campos_equipo"),
         campos_orden=_campos(datos.get("campos_orden") or [], "campos_orden"),

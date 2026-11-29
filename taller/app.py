@@ -439,9 +439,11 @@ def crear_app(s: Servicios | None = None) -> FastAPI:
         for it in o["items"]:
             quitar = (boton_post(f"/ordenes/{o['id']}/items/{it['id']}/quitar", "Quitar", csrf)
                       if o["editable"] else "")
-            filas.append(f"<tr><td class='chico'>{e(NOMBRE_TIPO_ITEM[it['tipo']])}</td>"
+            # En el celular el tipo va junto a la cantidad ("Repuesto · 1 x $ ..."), siempre en la segunda línea.
+            filas.append(f"<tr><td class='chico oculto-cel'>{e(NOMBRE_TIPO_ITEM[it['tipo']])}</td>"
                          f"<td class='primero'>{e(it['descripcion'])}</td>"
-                         f"<td class='num chico'>{e(cantidad_texto(it['cantidad']))} <span class='solo-cel'>x</span></td>"
+                         f"<td class='num chico'><span class='solo-cel'>{e(NOMBRE_TIPO_ITEM[it['tipo']])} · </span>"
+                         f"{e(cantidad_texto(it['cantidad']))} <span class='solo-cel'>x</span></td>"
                          f"<td class='num chico'>{e(pesos(it['precio']))}</td>"
                          f"<td class='num segundo'>{e(pesos(it['subtotal']))}</td><td class='al-final'>{quitar}</td></tr>")
         if not filas:
@@ -571,10 +573,11 @@ def crear_app(s: Servicios | None = None) -> FastAPI:
             token = s.taller.enviar_presupuesto(orden_id, actor(ses), s.reloj())
             if s.notificador.debe_avisar("presupuestado"):
                 avisar(tareas, orden_id, "presupuestado", token)
-                return "Presupuesto enviado: el cliente recibe el link para aprobarlo (ver «Avisos al cliente»)."
-            # Si el negocio no avisa automáticamente, igual se registra el texto con el link para mandarlo a mano.
-            avisar_siempre = s.notificador.avisar
-            tareas.add_task(lambda: avisar_siempre(s.taller.orden(orden_id), "presupuestado", token))
+                return ("Presupuesto enviado: el aviso con el link sale en unos segundos. Recargá la página para "
+                        "verlo en «Avisos al cliente».")
+            # Si el negocio no avisa automáticamente, solo se registra el texto con el link para mandarlo a mano
+            # (sin enviar: en modo real cada WhatsApp se cobra).
+            s.notificador.avisar(s.taller.orden(orden_id), "presupuestado", token, enviar=False)
             return "Presupuesto listo: copiá el link de «Avisos al cliente» y mandáselo."
         return await _accion(request, orden_id, hacer)
 
@@ -937,7 +940,7 @@ def crear_app(s: Servicios | None = None) -> FastAPI:
                     f"<b>{e(o['equipo_texto'])}</b> (orden {e(o['numero'])}).</p>"
                   + (f"<p class='dato'><small>Diagnóstico</small>{e(o['diagnostico'])}</p>" if o["diagnostico"] else "")
                   + f"<table class='resp'><tbody>{filas}</tbody></table>"
-                  + f"<p class='suave'>Montos en pesos. Válido por {neg.validez_presupuesto_dias} días.</p>"
+                  + f"<p class='suave'>Montos en pesos. Válido hasta el {e(fecha_local(o['token_vence'], zona, False))}.</p>"
                   + botones
                   + f"<p><a href='/p/{e(token)}/presupuesto.pdf'>Descargar el presupuesto en PDF</a></p>"
                   + f"<p class='suave'>{e(neg.nombre)}{' · ' + e(contacto) if contacto else ''}</p>")

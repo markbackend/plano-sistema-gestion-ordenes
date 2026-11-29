@@ -23,11 +23,17 @@ Fuentes (oficiales, leídas hoy):
   - Cuerpo hasta 1024 caracteres; encabezado y pie 60.
   - **No puede empezar ni terminar con una variable** ("dangling parameters"), por eso las frases de arriba
     terminan con texto.
-  - Se rechazan variables con `#`, `$` o `%`, llaves mal cerradas y números no correlativos. Por eso el monto va como
-    `125.000,00` y la palabra "pesos" está fija en la plantilla.
+  - Al crear la plantilla se rechazan variables con `#`, `$` o `%`, llaves mal cerradas y números no correlativos
+    (la regla es sobre cómo se escriben las variables, no sobre los valores que se mandan; revisado de nuevo el
+    29-11-2026). Igual el monto va como `125.000,00` y la palabra "pesos" está fija en la plantilla: es más prolijo
+    y no depende de esa diferencia.
+  - El plano limpia saltos de línea, tabs y espacios repetidos en los valores y nunca manda uno vacío. Esa regla
+    no aparece en la doc vigente (29-11-2026: ni en la referencia de mensajes ni en los códigos de error, que
+    solo dicen 132018 "There's an issue with the parameters"): es una precaución, no algo confirmado.
   - Cada variable necesita un ejemplo al crear la plantilla.
 - Botón URL: texto hasta 25 caracteres, URL hasta 2000, **una sola variable y al final de la URL**, máximo dos
-  botones URL por plantilla. Al enviar: `{"type":"button","sub_type":"url","index":"0","parameters":[{"type":"text",
+  botones URL por plantilla; la doc de plantillas utility pide texto del botón "alfanumérico" ("Ver presupuesto"
+  lo cumple). Al enviar: `{"type":"button","sub_type":"url","index":"0","parameters":[{"type":"text",
   "text":"<token>"}]}`. El valor se debe codificar (percent-encoding); el token del plano es base64url, que no lo
   necesita.
 - Categoría: utility = no promocional y relacionada con un pedido/servicio del usuario. Desde abril de 2025 si Meta
@@ -35,7 +41,11 @@ Fuentes (oficiales, leídas hoy):
   ser utility (es mi lectura: la doc no habla de talleres ni presupuestos). No agregar ofertas al texto.
 - Precios: cada plantilla entregada se cobra según categoría y país (desde el 1-oct-2026 las utility se cobran
   también dentro de la ventana). Decírselo al cliente: cada cambio de estado es un mensaje pago. Por eso el plano
-  deja elegir qué estados avisan (`avisar_en` en `negocio.json`).
+  deja elegir qué estados avisan (`avisar_en` en `negocio.json`). Confirmado el 29-11-2026 en
+  https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing.md : desde el 1-oct-2026 las
+  utility respondidas dentro de la ventana pasaron de `free_customer_service` a `regular`.
+- Versión de la API: v27.0 es la vigente (changelog de Graph API, salió el 4-nov-2026). `es_AR` figura en los
+  idiomas soportados de plantillas.
 - Teléfonos: formato `549` + área sin 0 + número sin 15 (tema 17). El plano normaliza al cargar el cliente.
 - Errores: se reutiliza el cliente del plano de turnos (timeout, un solo `httpx.Client`, reintentos solo 429/5xx con
   backoff y `Retry-After`).
@@ -67,7 +77,9 @@ https://cheatsheetseries.owasp.org/cheatsheets/CSV_Injection.html
 - Contraseñas: scrypt de la librería estándar (N=2^17, r=8, p=1, `maxmem` 256 MiB, tema 03) para no depender de
   paquetes con binarios. Login con rate limit y mensaje genérico.
 - Excel: un texto que empieza con `=`, `+`, `-`, `@` se ejecuta como fórmula al abrirlo (inyección CSV/fórmulas):
-  se le antepone un apóstrofo.
+  openpyxl guarda como fórmula todo texto que empieza con `=`: a esas celdas se les fuerza el tipo texto
+  (`data_type = "s"`), se ven igual y no se ejecutan. En un .xlsx los textos con `+`, `-` o `@` no se evalúan
+  (el riesgo de esos es en CSV).
 - Link de aprobación sin cuenta: token de 192 bits (`secrets.token_urlsafe(24)`), en la base solo su hash,
   vence (14 días por defecto), sirve para una sola decisión. La página manda `Referrer-Policy: no-referrer` y
   `noindex` para que el link no se filtre.

@@ -16,7 +16,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .formato import (NOMBRE_DECISION, NOMBRE_ESTADO, NOMBRE_TIPO_ITEM, cantidad_texto, de_texto, fecha_local,
-                      pesos, telefono_lindo)
+                      miles, pesos, telefono_lindo)
 from .negocio import Negocio
 
 AZUL = colors.HexColor("#1f5fbf")
@@ -116,6 +116,15 @@ def pdf_presupuesto(o: dict, negocio: Negocio, zona: ZoneInfo) -> bytes:
     return salida.getvalue()
 
 
+def _datos_orden(o: dict, negocio: Negocio) -> list[list[str]]:
+    """Campos de la orden para el PDF: los numéricos con punto de miles (84.300 km), igual que en la página."""
+    filas = []
+    for c in negocio.campos_orden:
+        valor = o["datos"].get(c.clave) or ""
+        filas.append([c.etiqueta, (miles(valor) if c.tipo == "numero" else valor) if valor else "-"])
+    return filas
+
+
 def pdf_orden(o: dict, negocio: Negocio, zona: ZoneInfo) -> bytes:
     """Orden de trabajo / comprobante de recepción: lo firma el cliente al dejar el vehículo."""
     e = _estilos()
@@ -124,7 +133,7 @@ def pdf_orden(o: dict, negocio: Negocio, zona: ZoneInfo) -> bytes:
                             bottomMargin=14 * mm, title=f"Orden {o['numero']}", author=negocio.nombre)
     historia = _encabezado(negocio, "ORDEN DE TRABAJO", o["numero"], fecha_local(o["creada"], zona), e)
     historia += [_datos_cliente(o, negocio, e), Spacer(1, 6)]
-    datos = [[c.etiqueta, o["datos"].get(c.clave) or "-"] for c in negocio.campos_orden]
+    datos = _datos_orden(o, negocio)
     datos.append(["Estado actual", NOMBRE_ESTADO[o["estado"]]])
     t = Table(datos, colWidths=[55 * mm, 125 * mm])
     t.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 9), ("TEXTCOLOR", (0, 0), (0, -1), GRIS),
@@ -163,6 +172,11 @@ def _local(texto: str | None, zona: ZoneInfo):
     return de_texto(texto).astimezone(zona).replace(tzinfo=None) if texto else None
 
 
+def _valor_excel(campo, valor: str):
+    """Los campos numéricos (km) van como número para que Excel los pueda sumar y ordenar."""
+    return int(valor) if campo.tipo == "numero" and str(valor).isdigit() else valor
+
+
 def excel_ordenes(ordenes: list[dict], negocio: Negocio, zona: ZoneInfo) -> bytes:
     libro = Workbook()
     hoja = libro.active
@@ -175,7 +189,7 @@ def excel_ordenes(ordenes: list[dict], negocio: Negocio, zona: ZoneInfo) -> byte
         t = o["totales"]
         fila = [o["numero"], _local(o["creada"], zona), NOMBRE_ESTADO[o["estado"]], o["cliente_nombre"],
                 telefono_lindo(o["cliente_telefono"]), o["cliente_email"], o["equipo_texto"],
-                *[o["datos"].get(c.clave, "") for c in negocio.campos_orden], o["falla"],
+                *[_valor_excel(c, o["datos"].get(c.clave, "")) for c in negocio.campos_orden], o["falla"],
                 Decimal(t["mano_obra"]) / 100, Decimal(t["repuestos"]) / 100, Decimal(t["iva"]) / 100,
                 Decimal(t["total"]) / 100, NOMBRE_DECISION.get(o["decision"], ""), _local(o["entregada"], zona)]
         _agregar(hoja, fila)

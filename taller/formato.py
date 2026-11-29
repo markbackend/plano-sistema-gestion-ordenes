@@ -19,6 +19,7 @@ NOMBRE_ESTADO = {
 COLOR_ESTADO = {"recibido": "", "en_diagnostico": "", "presupuestado": "alerta", "aprobado": "ok",
                 "en_reparacion": "", "listo": "ok", "entregado": ""}
 NOMBRE_TIPO_ITEM = {"mano_obra": "Mano de obra", "repuesto": "Repuesto"}
+IVAS_VALIDOS = (Decimal("0"), Decimal("10.5"), Decimal("21"), Decimal("27"))  # alícuotas de IVA en Argentina
 NOMBRE_DECISION = {"pendiente": "Esperando respuesta", "aprobado": "Aprobado", "rechazado": "Rechazado"}
 
 

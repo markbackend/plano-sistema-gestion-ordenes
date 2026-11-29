@@ -179,8 +179,11 @@ class Notificador:
     def debe_avisar(self, evento: str) -> bool:
         return evento in self.negocio.avisar_en
 
-    def avisar(self, orden: dict, evento: str, token: str | None = None) -> dict:
-        """orden: dict de Taller.orden(). evento: estado nuevo. token: solo para 'presupuestado'."""
+    def avisar(self, orden: dict, evento: str, token: str | None = None, enviar: bool = True) -> dict:
+        """orden: dict de Taller.orden(). evento: estado nuevo. token: solo para 'presupuestado'.
+
+        enviar=False: no manda nada (el evento no está en avisar_en), solo deja el texto con el link en la orden
+        para que el taller lo copie y lo mande a mano. Cada WhatsApp se cobra: nunca mandar uno que no se pidió."""
         cliente, nombre_corto = orden["cliente"], orden["cliente"]["nombre"].split()[0]
         equipo = orden["equipo_texto"]
         numero = orden["numero"]
@@ -200,7 +203,9 @@ class Notificador:
             asunto = f"Orden {numero}: {NOMBRE_ESTADO.get(evento, evento)} - {self.negocio.nombre}"
 
         canal, destino = "", ""
-        if cliente["avisos"] == "whatsapp" and cliente["telefono"]:
+        if not enviar:
+            pass
+        elif cliente["avisos"] == "whatsapp" and cliente["telefono"]:
             canal, destino = "whatsapp", cliente["telefono"]
         elif cliente["avisos"] in ("whatsapp", "email") and cliente["email"]:
             canal, destino = "email", cliente["email"]
@@ -208,7 +213,14 @@ class Notificador:
         with self.base.conexion() as c:
             if not canal:
                 estado = "sin_destino"
-                detalle = "El cliente no quiere avisos" if cliente["avisos"] == "ninguno" else "Sin teléfono ni email"
+                if not enviar:
+                    detalle = "No se envía solo (no está en avisar_en de negocio.json): mandalo a mano"
+                elif cliente["avisos"] == "ninguno":
+                    detalle = "El cliente no quiere avisos"
+                elif cliente["avisos"] == "email":
+                    detalle = "Eligió email pero no tiene email cargado"
+                else:
+                    detalle = "Sin teléfono ni email"
                 cur = c.execute("INSERT INTO avisos (orden_id, fecha, evento, canal, destino, texto, estado, detalle) "
                                 "VALUES (?, ?, ?, '-', '-', ?, ?, ?)", (orden["id"], ahora, evento, texto, estado, detalle))
                 return {"id": cur.lastrowid, "estado": estado, "canal": "-", "detalle": detalle}

@@ -41,14 +41,17 @@ que cambiar bastante el modelo de datos: ver "CÓMO ADAPTARLO A UN CLIENTE".
 - **Presupuesto con ítems** de mano de obra y repuestos, cantidades con decimales (1,5 h), montos en pesos
   guardados en centavos (sin errores de redondeo), IVA opcional (0 %, 10,5 %, 21 %, 27 %) y subtotales.
 - **Aprobación del cliente con un link único**, sin cuenta: ve el detalle desde el celular y toca "Aprobar" o
-  "No, gracias", con comentario. El link vence (14 días por defecto), sirve para una sola decisión y en la base
-  solo se guarda su hash. Si el cliente aprueba por teléfono, el dueño lo marca con un botón.
+  "No, gracias", con comentario. El link vence cuando vence el presupuesto (nunca después de la validez que dice
+  el PDF), sirve para una sola decisión y para buscar la orden solo se guarda su hash. El link completo queda
+  únicamente en el texto del aviso de la orden, para poder reenviarlo a mano. Si el cliente aprueba por teléfono,
+  el dueño lo marca con un botón.
 - **Avisos por WhatsApp o email en cada cambio de estado** (se elige en `negocio.json` qué estados avisan y en la
   ficha del cliente por dónde). En modo simulado no se envía nada: se guarda lo que se habría mandado y se ve en
   la orden. En modo real usa plantillas de la API oficial de WhatsApp (Cloud API de Meta) o SMTP.
 - **PDF del presupuesto y de la orden** (con los datos del negocio, ítems, totales y firma de conformidad).
 - **Historial de cada orden** y **registro general** de quién hizo cada cambio (con el antes y el después).
-- **Búsqueda** por patente, nombre (sin importar acentos ni mayúsculas) o teléfono.
+- **Búsqueda** por patente, nombre (sin importar acentos ni mayúsculas) o teléfono (como lo escriba: con o sin 0,
+  15 o +54 9).
 - **Tablero del día**: cuántas órdenes hay en cada estado, rechazados para llamar, aprobados para empezar, listos
   para retirar, esperando respuesta y (para el dueño) lo aprobado en el mes.
 - **Exportar a Excel** las órdenes (dueño, con filtro de fechas), protegido contra inyección de fórmulas.
@@ -140,14 +143,15 @@ No tiene `/docs`: es un sistema de páginas, no una API pública.
 .venv/Scripts/python.exe -m pytest
 ```
 
-**110 pruebas**, sin internet ni claves (base temporal, reloj inyectado, WhatsApp con `httpx.MockTransport` y
+**121 pruebas**, sin internet ni claves (base temporal, reloj inyectado, WhatsApp con `httpx.MockTransport` y
 SMTP falso). Cubren: totales con y sin IVA, montos en formato argentino y ambiguos, cantidades con coma; cada
 cambio de estado permitido y prohibido; aprobar y rehacer el presupuesto a la vez sin romper el estado; link
 vencido, usado o inventado; clientes duplicados; fotos (tipo falso, archivo disfrazado, demasiado grande,
 demasiadas, EXIF con GPS borrado, foto de otra orden); login, límite de intentos, redirección abierta, sesión
 vencida y usuario desactivado; CSRF y roles en cada formulario; escape de HTML; mensajes inventados en la URL;
 PDF y Excel (inyección de fórmulas); avisos por WhatsApp y email con su formato exacto, errores y reintentos;
-zona horaria en el tablero del día.
+zona horaria en el tablero del día; link que vence con el presupuesto, presupuesto que no se manda solo si no está
+en `avisar_en`, búsqueda de teléfonos con 0 y 15, antes y después al editar, montos absurdos.
 
 ## Desplegar
 
@@ -178,7 +182,7 @@ taller/
   servicios.py     arma todas las piezas               app.py     servidor FastAPI y páginas
   datos_demo.py    datos de ejemplo
 negocio.json       datos del negocio (lo que edita el cliente)
-demo.py            demo de punta a punta      tests/   110 pruebas
+demo.py            demo de punta a punta      tests/   121 pruebas
 APRENDIZAJE.md     lo investigado (Meta, seguridad, PDF, Excel), fuentes, límites y trampas
 ```
 
@@ -234,6 +238,11 @@ Para otros rubros:
   se reinicia justo entre la acción y la página siguiente, ese mensaje no se muestra (la acción sí queda hecha).
 - Las capturas se revisaron en Chrome a 1280 y 390 px; no se probó en Safari de iPhone.
 - No hay recuperación de contraseña por mail: el dueño le pone una nueva al empleado desde "Usuarios".
+- El límite de intentos también es por usuario: alguien que conozca el nombre de usuario puede bloquearle el
+  login 15 minutos con 5 claves mal puestas. Es a propósito (frena que prueben claves desde muchas IP); si molesta,
+  dejar solo el límite por IP en `taller/seguridad.py`.
+- La cookie de sesión dura `SESION_HORAS` desde el login aunque se use todo el día: después de 12 h pide entrar
+  de nuevo.
 
 ## Licencia
 
