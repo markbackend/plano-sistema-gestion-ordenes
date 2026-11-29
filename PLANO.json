@@ -1,0 +1,32 @@
+{
+  "nombre": "Sistema de gestión con órdenes de trabajo, presupuestos y aviso por WhatsApp",
+  "sirve_para": [
+    "Sistema web completo para talleres mecánicos, servicio técnico y mantenimiento, usable desde el celular",
+    "Usuarios con roles (dueño y empleado), contraseñas con hash, sesiones seguras, CSRF y límite de intentos",
+    "Clientes y vehículos o equipos con campos configurables (patente, número de serie, km, combustible)",
+    "Órdenes de trabajo con estados, fotos de recepción seguras, historial y registro de quién hizo cada cambio",
+    "Presupuesto con mano de obra y repuestos, IVA opcional y montos en pesos; el cliente lo aprueba con un link único sin cuenta",
+    "Aviso por WhatsApp (Cloud API de Meta, plantillas) o email en cada cambio de estado, simulado sin cuentas",
+    "PDF del presupuesto y de la orden, búsqueda por patente/nombre/teléfono, tablero del día y exportar a Excel"
+  ],
+  "palabras_clave_workana": [
+    "sistema para taller mecánico",
+    "órdenes de trabajo",
+    "orden de servicio",
+    "servicio técnico",
+    "presupuestos",
+    "sistema de gestión",
+    "gestión de clientes",
+    "sistema web",
+    "aviso por whatsapp",
+    "whatsapp business api",
+    "pdf",
+    "excel",
+    "fastapi",
+    "python"
+  ],
+  "lenguaje": "Python 3.12 + FastAPI + SQLite",
+  "pruebas": "110 pasan, 0 fallan",
+  "horas_adaptar": "6-12",
+  "precio_sugerido_usd": "250-500"
+}

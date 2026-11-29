@@ -1,0 +1,13 @@
+# Python 3.12. Instalar con: .venv/Scripts/python.exe -m pip install -r requirements.txt
+fastapi==0.165.0
+uvicorn==0.55.0
+httpx==0.29.0
+python-dotenv==1.2.4
+python-multipart==0.0.34
+tzdata==2026.6
+reportlab==5.1.2
+openpyxl==3.1.5
+pillow==13.0.0
+
+# Solo para las pruebas
+pytest==9.2.0

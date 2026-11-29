@@ -1,0 +1,13 @@
+{
+  "estado": "listo",
+  "pruebas": "110 pasan, 0 fallan (29-11-2026; instalación limpia en salidas/instalacion-limpia: 110 pasan, demo OK en 1,2 s)",
+  "resumen": "Sistema web de taller en Python + FastAPI + SQLite con páginas hechas en el servidor (sin JavaScript), pensado para el celular: usuarios dueño/empleado con scrypt, sesiones del lado del servidor, CSRF y límite de intentos; clientes (sin duplicados por teléfono o email) y vehículos/equipos con campos configurables en negocio.json; órdenes con 7 estados y pasos permitidos; fotos de recepción validadas por bytes, re-codificadas sin EXIF; presupuesto con mano de obra y repuestos en centavos, IVA opcional; aprobación del cliente con link único (hash en la base, vence, una sola decisión); avisos por WhatsApp (plantillas de la Cloud API) o email en cada cambio de estado, simulados por defecto; PDF del presupuesto y de la orden; historial y registro de cambios; búsqueda sin acentos; tablero del día; Excel protegido contra fórmulas; datos de ejemplo y demo de punta a punta. Servidor real probado con pedidos y capturas a 1280 y 390 px de 13 páginas, con clic real en Enviar presupuesto y Aprobar.",
+  "revision": "Segunda vuelta: control de cliente duplicado por teléfono o email (las pruebas se ajustaron); los mensajes ?aviso= de la URL ahora van firmados con HMAC (antes se podía mandar un link al dominio del taller con un texto inventado, ej. un alias para transferir); texto del WhatsApp/email decía 'con el botón' y en el mensaje no hay botón; el Procfile no tomaba la IP real detrás del proxy (5 claves mal puestas habrían bloqueado el login de todos); datos_demo --forzar fallaba con el control de duplicados (se quitó).",
+  "pendiente": [
+    "No se probó contra la API real de Meta ni con un SMTP real: avisos falsos y JSON verificado con httpx.MockTransport. La variable del botón URL de la plantilla está inferida de la doc: confirmar con el número de prueba de Meta.",
+    "Si Meta aprueba presupuesto_orden como Utility depende del revisor.",
+    "PostgreSQL no está implementado (solo SQLite, una instancia).",
+    "Probado en Chrome (1280 y 390 px); no en Safari de iPhone.",
+    "Sin recuperación de contraseña por mail; sin stock, caja ni factura electrónica (extras)."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "nombre": "Taller Mecánico San Martín",
+  "direccion": "Av. San Martín 1234, Córdoba",
+  "telefono": "351 555-1234",
+  "email": "taller@ejemplo.com",
+  "cuit": "20-12345678-6",
+  "nombre_equipo": "Vehículo",
+  "iva_por_defecto": "21",
+  "validez_presupuesto_dias": 7,
+  "pie_presupuesto": "Los repuestos pueden variar de precio según disponibilidad del proveedor.",
+  "avisar_en": ["en_diagnostico", "presupuestado", "aprobado", "listo", "entregado"],
+  "campos_equipo": [
+    {"clave": "patente", "etiqueta": "Patente", "obligatorio": true, "identificador": true},
+    {"clave": "marca", "etiqueta": "Marca", "obligatorio": true},
+    {"clave": "modelo", "etiqueta": "Modelo", "obligatorio": true},
+    {"clave": "anio", "etiqueta": "Año", "tipo": "numero"},
+    {"clave": "color", "etiqueta": "Color"}
+  ],
+  "campos_orden": [
+    {"clave": "km", "etiqueta": "Kilómetros al ingresar", "tipo": "numero"},
+    {"clave": "combustible", "etiqueta": "Nivel de combustible", "opciones": ["Reserva", "1/4", "1/2", "3/4", "Lleno"]}
+  ]
+}
