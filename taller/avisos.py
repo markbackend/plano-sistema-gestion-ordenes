@@ -17,7 +17,7 @@ import httpx
 
 from .base import Base
 from .config import Config
-from .formato import NOMBRE_ESTADO, a_texto, ahora_utc, numero_ar
+from .formato import NOMBRE_ESTADO, a_texto, ahora_utc, numero_ar, pesos
 from .negocio import Negocio
 
 log = logging.getLogger("taller.avisos")
@@ -190,7 +190,7 @@ class Notificador:
         link = f"{self.config.url_publica}/p/{token}" if token else ""
         if evento == "presupuestado":
             texto = (f"Hola {nombre_corto}, ya está el presupuesto de la orden {numero}: "
-                     f"{numero_ar(orden['totales']['total'])} pesos. Podés verlo y aprobarlo desde este link: {link}")
+                     f"{pesos(orden['totales']['total'])}. Podés verlo y aprobarlo desde este link: {link}")
             plantilla = Plantilla("", self.config.whatsapp_plantilla_presupuesto, self.config.whatsapp_idioma,
                                   (nombre_corto, numero, numero_ar(orden["totales"]["total"])), token)
             asunto = f"Presupuesto de la orden {numero} - {self.negocio.nombre}"
